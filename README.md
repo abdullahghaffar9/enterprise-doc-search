@@ -1,210 +1,132 @@
-# AI Document Q&A System (RAG)
+# Enterprise Document Search
 
-A production-ready Retrieval-Augmented Generation (RAG) system for intelligent document analysis and question-answering.
+A full-stack Retrieval-Augmented Generation (RAG) application for uploading documents, generating vector embeddings, searching relevant passages, and producing grounded answers with source context.
 
-## 🏗️ Architecture
+The project combines a React frontend, a FastAPI backend, Pinecone vector storage, local FastEmbed embeddings, and optional Groq/OpenAI language-model providers.
 
-```
-project-root/
-├── backend/              # Python FastAPI backend
-│   ├── app/             # Application code
-│   ├── scripts/         # Database utilities
-│   ├── tests/           # Unit tests
-│   ├── requirements.txt # Python dependencies
-│   ├── .env            # Environment variables
-│   └── reset_db.py     # Database reset script
-│
-├── frontend/            # React + Vite frontend
-│   ├── src/            # React components
-│   ├── public/         # Static assets
-│   ├── package.json    # Node dependencies
-│   └── vite.config.ts  # Vite configuration
-│
-├── docs/               # Documentation
-│   ├── DEBUGGING_GUIDE.md
-│   ├── FIXES_SUMMARY.md
-│   ├── QUICK_REFERENCE.md
-│   └── REFACTOR_ANALYSIS_AND_PLAN.md
-│
-├── scripts/            # Utility scripts
-│   ├── setup.sh       # Setup for Unix/Linux/Mac
-│   └── setup.bat      # Setup for Windows
-│
-├── start_app.py        # One-click launcher for both services
-├── .env.example        # Environment template
-└── README.md          # This file
-```
+## Core Features
 
-## 🚀 Quick Start
+- Upload and process text-based PDF documents
+- Split documents into searchable chunks
+- Generate embeddings with FastEmbed
+- Store and query vectors in Pinecone
+- Retrieve semantically relevant document sections
+- Generate answers using Groq or OpenAI
+- Display a dark-mode responsive React interface
+- Stream responses in the frontend
+- Reset and recreate the vector index with provided scripts
 
-### Option 1: One-Click Launch (Recommended)
-```bash
-python start_app.py
-```
+## Technology Stack
 
-### Option 2: Manual Launch
+**Frontend**
 
-**Backend:**
-```bash
-cd backend
-python -m uvicorn app.main:app --reload --port 8000
-```
-
-**Frontend (in a new terminal):**
-```bash
-cd frontend
-npm run dev
-```
-
-**Access:**
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8000
-
-## ⚙️ Configuration
-
-1. **Copy environment template:**
-   ```bash
-   cd backend
-   cp .env.example .env
-   ```
-
-2. **Edit `backend/.env` with your credentials:**
-   ```env
-   PINECONE_API_KEY=your-api-key
-   PINECONE_INDEX_NAME=your-index
-   GROQ_API_KEY=your-groq-key
-   ```
-
-## 📚 Tech Stack
-
-**Backend:**
-- FastAPI (web framework)
-- Pinecone (vector database)
-- FastEmbed (lightweight embeddings)
-- Groq/OpenAI (LLM)
-
-**Frontend:**
-- React 18
+- React
 - TypeScript
+- Vite
 - Tailwind CSS
-- Vite (build tool)
 
-## 🔧 Development
+**Backend**
 
-### Install Dependencies
+- Python
+- FastAPI
+- Pydantic
+- FastEmbed
+- Pinecone
+- Groq and OpenAI SDKs
+- PyPDF
 
-**Backend:**
-```bash
-cd backend
-pip install -r requirements.txt
+## Repository Structure
+
+```text
+backend/
+  app/                 FastAPI routes, services, and schemas
+  scripts/             Pinecone setup utilities
+  tests/               Backend test and smoke-test coverage
+frontend/
+  src/                 React application source
+docs/                  Additional technical documentation
+scripts/               Environment setup helpers
+start_app.py           Starts the backend and frontend together
 ```
 
-**Frontend:**
+## Prerequisites
+
+- Python 3.10 or newer
+- Node.js 18 or newer
+- npm
+- A Pinecone account and API key
+- A Groq or OpenAI API key
+
+## Local Setup
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Add credentials and configuration to `backend/.env`.
+
+Start the API:
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+The API documentation is available at `http://localhost:8000/docs`.
+
+### Frontend
+
+In a separate terminal:
+
 ```bash
 cd frontend
 npm install
+npm run dev
 ```
 
-### Run Tests
+Open `http://localhost:5173`.
+
+## Environment Variables
+
+Configure the backend with values such as:
+
+```env
+PINECONE_API_KEY=your_pinecone_key
+PINECONE_INDEX_NAME=your_index_name
+PINECONE_REGION=us-east-1
+
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=llama-3.1-8b-instant
+
+# Optional
+OPENAI_API_KEY=your_openai_key
+ALLOWED_ORIGINS=http://localhost:5173
+```
+
+Do not commit `.env` files or API credentials.
+
+## Pinecone Index Setup
+
+If the configured Pinecone index does not exist, initialize it with the backend script:
 
 ```bash
 cd backend
-pytest tests/
+python scripts/create_pinecone_index.py
 ```
 
-### Build for Production
+## Tests
 
-**Frontend:**
+Run backend tests from the `backend` directory:
+
 ```bash
-cd frontend
-npm run build
+pytest
 ```
 
-## 📖 Documentation
+## Notes
 
-- **[DEBUGGING_GUIDE.md](docs/DEBUGGING_GUIDE.md)** - Technical troubleshooting
-- **[FIXES_SUMMARY.md](docs/FIXES_SUMMARY.md)** - Architecture improvements
-- **[QUICK_REFERENCE.md](docs/QUICK_REFERENCE.md)** - Quick command reference
-- **[REFACTOR_ANALYSIS_AND_PLAN.md](docs/REFACTOR_ANALYSIS_AND_PLAN.md)** - Future improvements
-
-## 🏅 Key Features
-
-✅ **PDF Upload & Processing**
-- Support for text-based PDFs
-- Automatic chunking and preprocessing
-- Metadata extraction
-
-✅ **Vector Search**
-- FastEmbed for efficient embeddings
-- Pinecone for vector storage
-- Similarity-based document retrieval
-
-✅ **Question Answering**
-- RAG-based answer generation
-- Multiple LLM providers (Groq, OpenAI)
-- Source document citation
-
-✅ **Production Ready**
-- Environment-based configuration
-- Comprehensive error handling
-- Clean architecture with separation of concerns
-- Logging and monitoring
-
-## 🐛 Troubleshooting
-
-**Network Error on PDF Upload?**
-→ See [DEBUGGING_GUIDE.md](docs/DEBUGGING_GUIDE.md) for solutions
-
-**Import Errors?**
-→ Ensure all dependencies are installed: `pip install -r backend/requirements.txt`
-
-**Port Already in Use?**
-→ Change port: `--port 8001` (backend) or edit `vite.config.ts` (frontend)
-
-## 📝 Environment Variables
-
-Create `backend/.env` with:
-
-```env
-# Pinecone (Vector Database)
-PINECONE_API_KEY=your-key
-PINECONE_INDEX_NAME=your-index
-PINECONE_REGION=us-east-1
-
-# Groq (LLM Provider)
-GROQ_API_KEY=your-key
-GROQ_MODEL=llama3-8b-8192
-
-# Optional: OpenAI
-OPENAI_API_KEY=your-key
-
-# Optional: HuggingFace
-HUGGINGFACE_API_KEY=your-key
-
-# Server
-PORT=8000
-ENVIRONMENT=development
-
-# CORS
-ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
-```
-
-## 🤝 Contributing
-
-1. Create a feature branch
-2. Make changes with clean, well-documented code
-3. Run tests
-4. Submit PR
-
-## 📄 License
-
-All rights reserved.
-
-## 📞 Support
-
-For issues, refer to documentation in `docs/` folder or check DEBUGGING_GUIDE.md for common problems.
-
----
-
-**Last Updated:** February 5, 2026  
-**Status:** ✅ Production Ready
+The repository includes additional troubleshooting and architecture notes under `docs/`. External provider availability and API quotas can affect question answering and embedding setup.
