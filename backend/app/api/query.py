@@ -72,5 +72,5 @@ async def query_documents(request: QueryRequest):
         )
 
     except Exception as e:
-        print(f"❌ Search Error: {str(e)}")
+        logger.error("Search error: %s", e)
         raise HTTPException(status_code=503, detail=f"Search failed: {str(e)}")

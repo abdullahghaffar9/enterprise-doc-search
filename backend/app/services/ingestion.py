@@ -2,7 +2,6 @@ import io
 from pypdf import PdfReader
 from typing import List, Dict, Any
 import re
-import uuid
 import logging
 
 # PDF processing and text chunking utilities for document ingestion

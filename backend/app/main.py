@@ -1,4 +1,6 @@
-
+"""
+AI Document QA API: upload PDFs, query via RAG.
+"""
 
 from __future__ import annotations
 import os
@@ -9,13 +11,6 @@ from dotenv import load_dotenv
 # Configuration is loaded early to ensure all env variables are available
 env_path = Path(__file__).parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
-print(f"[DEBUG] Loading .env from: {env_path}")
-print(f"[DEBUG] .env exists: {env_path.exists()}")
-print(f"[DEBUG] PINECONE_API_KEY from env: {os.environ.get('PINECONE_API_KEY')}")
-
-"""
-AI Document QA API: upload PDFs, query via RAG.
-"""
 
 from contextlib import asynccontextmanager
 
@@ -31,7 +26,7 @@ setup_logging(level="INFO")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Startup/shutdown hook — add DB connections or cache warming here if needed
+    # Startup/shutdown hook: add DB connections or cache warming here if needed
     yield
 
 

@@ -1,5 +1,5 @@
 """
-Configure application-wide logging. Replace all print() with logger calls.
+Configure application-wide logging.
 Outputs structured log lines with timestamp, level, module name, and message.
 """
 from __future__ import annotations

@@ -39,11 +39,11 @@ class VectorService:
     def clear_index(self):
         """
         Delete all vectors in the Pinecone index.
-        WARNING: This is irreversible — all stored embeddings will be lost.
+        WARNING: This is irreversible; all stored embeddings will be lost.
         """
-        print("[VectorService] Deleting all vectors in the index...")
+        logger.info("[VectorService] Deleting all vectors in the index...")
         self.index.delete(delete_all=True)
-        print("[VectorService] Index cleared.")
+        logger.info("[VectorService] Index cleared.")
 
     async def embed_chunks(self, chunks: List[str]) -> List[List[float]]:
         """
@@ -61,7 +61,7 @@ class VectorService:
             logger.debug(f"Generated {len(embeddings)} embeddings")
             return embeddings
         except Exception as e:
-            logger.error(f"❌ Embedding Error: {str(e)}")
+            logger.error(f"Embedding error: {str(e)}")
             raise e
 
     async def upsert_chunks(self, chunks_data: List[dict]):
@@ -74,7 +74,7 @@ class VectorService:
             valid_chunks = []
             for chunk in chunks_data:
                 if not chunk.get("text", "").strip():
-                    print(f"⚠️ Skipped empty chunk {chunk.get('id', '[no id]')}")
+                    logger.warning("Skipped empty chunk %s", chunk.get("id", "[no id]"))
                     continue
                 valid_chunks.append(chunk)
             if not valid_chunks:
@@ -105,12 +105,12 @@ class VectorService:
             for i in range(0, len(vectors), batch_size):
                 batch = vectors[i:i + batch_size]
                 self.index.upsert(vectors=batch)
-                print(f"Upserted batch {i//batch_size + 1}")
+                logger.debug("Upserted batch %d", i // batch_size + 1)
 
             return len(vectors)
         except Exception as e:
-            print(f"❌ Upsert Failed: {str(e)}")
-            raise e
+            logger.error("Upsert failed: %s", e)
+            raise
 
     async def search(self, query: str, k: int = 5):
         """
@@ -142,5 +142,5 @@ class VectorService:
             logger.info(f"Query returned {len(matches) if matches else 0} matches")
             return matches
         except Exception as e:
-            logger.error(f"❌ Search Failed: {str(e)}")
+            logger.error(f"Search failed: {str(e)}")
             raise e

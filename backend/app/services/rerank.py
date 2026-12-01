@@ -1,6 +1,6 @@
 """
 Rerank candidates via HuggingFace cross-encoder.
-Uses config and logging; raises on API failure instead of silent fallback.
+If the reranking API is unavailable, the original vector-search order is kept.
 Improves retrieval quality by scoring relevance of candidate documents.
 """
 from __future__ import annotations
@@ -52,20 +52,20 @@ class RerankService:
                 timeout=RERANK_TIMEOUT,
             )
             if response.status_code != 200:
-                print(f"⚠️ Rerank API failed ({response.status_code}). Falling back to vector search.")
+                logger.warning("Rerank API failed (%s); falling back to vector search order.", response.status_code)
                 return documents[:top_k]
             try:
                 scores = response.json()
             except Exception as e:
-                print(f"⚠️ Rerank response parse failed: {e}. Falling back to vector search.")
+                logger.warning("Could not parse rerank response (%s); falling back to vector search order.", e)
                 return documents[:top_k]
             if not isinstance(scores, list) or len(scores) != len(documents):
-                print(f"⚠️ Rerank unexpected response length: {type(scores)}. Falling back to vector search.")
+                logger.warning("Unexpected rerank response (%s); falling back to vector search order.", type(scores).__name__)
                 return documents[:top_k]
             for doc, score in zip(documents, scores):
                 doc["score"] = score
             reranked = sorted(documents, key=lambda d: d["score"], reverse=True)
             return reranked[:top_k]
         except Exception as e:
-            print(f"⚠️ Reranking unavailable (Error {e}). Returning top {top_k} vector results.")
+            logger.warning("Reranking unavailable (%s); returning top %d vector results.", e, top_k)
             return documents[:top_k]
