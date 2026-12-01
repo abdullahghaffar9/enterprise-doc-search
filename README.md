@@ -1,86 +1,102 @@
 # Enterprise Document Search
 
-A full-stack semantic search application for PDF documents. You upload a PDF, the backend splits it into chunks, embeds them locally with FastEmbed and stores them in Pinecone; a question then returns the most relevant passages with their source page and similarity score.
+Semantic search over your own PDF documents. Upload a PDF, ask a question in plain language, and get back the most relevant passages with the page they came from and a similarity score.
 
-The backend also contains the generation side of a RAG pipeline: an LLM service (Groq, OpenAI, Hugging Face or a local fallback) and a cross-encoder reranker. Both are initialised at startup but are **not yet connected to the query endpoint**, so the current answers are retrieved passages rather than generated text. Connecting them is the next step.
+The backend also contains the generation half of a RAG pipeline (an LLM answer service and a cross-encoder reranker). They are implemented but **not yet connected to the query endpoint**, so today the app returns retrieved passages rather than generated answers. See [Current status](#current-status).
 
-## Core Features
+**Live demo:** https://enterprise-docsearch-abdullah.vercel.app
 
-- Upload and process text-based PDF documents
-- Split documents into searchable chunks
-- Generate embeddings with FastEmbed
-- Store and query vectors in Pinecone
-- Retrieve semantically relevant document sections, with page numbers and scores
-- Display a dark-mode responsive React interface (results are revealed with a typing animation)
-- Answer generation (Groq / OpenAI / Hugging Face) and cross-encoder reranking implemented in `backend/app/services/`, not yet wired into the query route
-- Reset and recreate the vector index with provided scripts
+## How it works
 
-## Technology Stack
+```mermaid
+flowchart LR
+    A[PDF upload] --> B[Text extraction<br/>pypdf]
+    B --> C[Cleaning and chunking<br/>500 chars, 50 overlap]
+    C --> D[Embeddings<br/>FastEmbed bge-small-en-v1.5]
+    D --> E[(Pinecone index)]
+    Q[Question] --> F[Query embedding]
+    F --> E
+    E --> G[Top 5 passages<br/>text, page, score]
+    G -. not wired yet .-> H[Reranker and LLM answer]
+```
 
-**Frontend**
+**Ingestion** (`POST /api/upload`)
 
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
+1. The PDF is read page by page with `pypdf`. Hyphenated line breaks are joined and whitespace is collapsed. Pages with no extractable text (scanned images) are skipped, and a document with no text at all is rejected.
+2. Each page is split into chunks of at most 500 characters with a 50-character overlap. The splitter tries paragraph, line, sentence and word boundaries before falling back to a hard split.
+3. Chunks are embedded locally with FastEmbed (`BAAI/bge-small-en-v1.5`, 384 dimensions) and upserted to Pinecone in batches of 100, with the text, file name, page number and chunk index stored as metadata.
 
-**Backend**
+**Query** (`POST /api/query`)
 
-- Python
-- FastAPI
-- Pydantic
-- FastEmbed
-- Pinecone
-- Groq and OpenAI SDKs
-- PyPDF
+The question is embedded with the same model, Pinecone returns the nearest chunks, and the top 5 are returned with their text, metadata and score.
 
-## Repository Structure
+More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Design decisions
+
+- **Local embeddings.** FastEmbed runs the embedding model in-process (ONNX Runtime), so indexing and search need no paid embedding API.
+- **Lazy model loading.** The embedding model loads on first use instead of at start-up, which keeps memory low enough for small free-tier hosts (512 MB).
+- **Deterministic chunk IDs.** IDs have the form `<filename>_chunk_<n>`, so re-uploading the same file overwrites its old vectors instead of duplicating them.
+- **Overlapping chunks.** The 50-character overlap keeps sentences that cross a chunk boundary retrievable from either side.
+
+## Current status
+
+| Component | Status |
+|---|---|
+| PDF ingestion, chunking, embeddings, Pinecone storage | Working |
+| Semantic search with page numbers and scores | Working |
+| Cross-encoder reranking (`services/rerank.py`) | Implemented, not called by the query route |
+| LLM answer generation with provider fallback: Groq, OpenAI, Hugging Face, local (`services/llm.py`) | Implemented, not called by the query route |
+| Scanned PDFs (OCR) | Not supported |
+| Retrieval quality evaluation | Not done yet |
+
+**Next steps:** connect the reranker and LLM service to the query route, and build a small question set with known answer pages to measure retrieval quality (for example recall@5).
+
+## Technology
+
+| Layer | Tools |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, Pydantic, pypdf |
+| Retrieval | FastEmbed, Pinecone |
+| Generation (not yet wired) | Groq, OpenAI, Hugging Face Inference API |
+
+## Repository structure
 
 ```text
 backend/
-  app/                 FastAPI routes, services, and schemas
-  scripts/             Pinecone setup utilities
-  tests/               Backend smoke test
+  app/
+    api/            upload.py and query.py (HTTP routes)
+    services/       ingestion, vector store, reranker, LLM service
+    config.py       settings from environment variables
+  scripts/          Pinecone index creation
+  tests/            smoke test
 frontend/
-  src/                 React application source
-docs/                  Additional technical documentation
-scripts/               Environment setup helpers
-start_app.py           Starts the backend and frontend together
+  src/              React components and API client
+docs/
+  ARCHITECTURE.md   pipeline details
+start_app.py        starts backend and frontend together
 ```
 
-## Prerequisites
+## Running locally
 
-- Python 3.10 or newer
-- Node.js 18 or newer
-- npm
-- A Pinecone account and API key
-- A Groq or OpenAI API key
+Requirements: Python 3.10 or newer, Node.js 18 or newer, a Pinecone account and API key.
 
-## Local Setup
-
-### Backend
+**Backend**
 
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
-```
-
-Add credentials and configuration to `backend/.env`.
-
-Start the API:
-
-```bash
+cp .env.example .env             # then fill in your keys
+python scripts/create_pinecone_index.py
 uvicorn app.main:app --reload --port 8000
 ```
 
-The API documentation is available at `http://localhost:8000/docs`.
+API documentation is served at `http://localhost:8000/docs`.
 
-### Frontend
-
-In a separate terminal:
+**Frontend** (in a second terminal)
 
 ```bash
 cd frontend
@@ -90,42 +106,28 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-## Environment Variables
+## Configuration
 
-Configure the backend with values such as:
+Set these in `backend/.env` (see `backend/.env.example`):
 
 ```env
 PINECONE_API_KEY=your_pinecone_key
 PINECONE_INDEX_NAME=your_index_name
 PINECONE_REGION=us-east-1
-
-GROQ_API_KEY=your_groq_key
-GROQ_MODEL=llama-3.1-8b-instant
-
-# Optional
-OPENAI_API_KEY=your_openai_key
 ALLOWED_ORIGINS=http://localhost:5173
+
+# Used by the LLM and reranker services
+GROQ_API_KEY=your_groq_key
+HUGGINGFACE_API_KEY=your_hf_key
 ```
 
-Do not commit `.env` files or API credentials.
-
-## Pinecone Index Setup
-
-If the configured Pinecone index does not exist, initialize it with the backend script:
-
-```bash
-cd backend
-python scripts/create_pinecone_index.py
-```
+Never commit `.env` files or API keys.
 
 ## Tests
 
-The backend has a smoke test that imports the app and checks the `/health` endpoint. Run it from the `backend` directory:
+The backend has a smoke test that imports the app and checks the `/health` endpoint. It needs a reachable Pinecone index, because the vector service connects at start-up:
 
 ```bash
+cd backend
 pytest
 ```
-
-## Notes
-
-How the pipeline works is described in `docs/ARCHITECTURE.md`. External provider availability and API quotas can affect question answering and embedding setup.
