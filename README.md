@@ -4,8 +4,6 @@ Semantic search over your own PDF documents. Upload a PDF, ask a question in pla
 
 The backend also contains the generation half of a RAG pipeline (an LLM answer service and a cross-encoder reranker). They are implemented but **not yet connected to the query endpoint**, so today the app returns retrieved passages rather than generated answers. See [Current status](#current-status).
 
-**Live demo:** https://enterprise-docsearch-abdullah.vercel.app
-
 ## How it works
 
 ```mermaid
