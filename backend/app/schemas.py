@@ -1,33 +1,30 @@
-"""
-Pydantic request/response schemas for all API endpoints.
-Defines data contracts for upload, query, and other operations.
-"""
-from __future__ import annotations
-
-from typing import Any, List, Optional
+"""What the API takes in and gives back."""
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
 
-# ----- Upload -----
 class UploadResponse(BaseModel):
-    status: str = "success"
+    session: str  # Only whoever holds this can search the file.
     filename: str
-    chunks: int
+    pages: int
+    passages: int
 
 
-# ----- Query -----
 class QueryRequest(BaseModel):
-    query: str = Field(..., min_length=1, description="User question")
+    query: str = Field(..., min_length=1, max_length=500)
+    session: Optional[str] = Field(None, max_length=64)  # None asks the sample document.
 
 
-# Represents a single retrieved document chunk with its relevance score and metadata
-class SourceDoc(BaseModel):
+class Source(BaseModel):
     text: str
-    score: Optional[float] = None
-    metadata: Optional[dict[str, Any]] = None
+    filename: str
+    page: int
+    cited: bool
 
 
 class QueryResponse(BaseModel):
-    answer: str
-    sources: List[SourceDoc] = Field(default_factory=list)
+    # unavailable: the passages are there, but no answer could be written, for example when the free daily limit is used up.
+    status: Literal["answered", "not_found", "unavailable"]
+    answer: Optional[str] = None
+    sources: list[Source] = Field(default_factory=list)

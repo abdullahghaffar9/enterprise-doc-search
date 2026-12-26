@@ -1,27 +1,32 @@
-# Architecture
+# How DocSearch is built
 
-## Ingestion (`POST /api/upload`)
+## Upload, `POST /api/upload`
 
-1. `api/upload.py` accepts a PDF (other file types are rejected with 400).
-2. `services/ingestion.py` extracts text page by page with `pypdf`, joins hyphenated line breaks, collapses whitespace, and splits each page into chunks of at most 500 characters with a 50-character overlap. It tries paragraph, line, sentence and word boundaries before falling back to a hard split. Pages with no extractable text (scanned images) are skipped; a document with no text at all is rejected.
-3. `services/vector.py` embeds the chunks with FastEmbed (`BAAI/bge-small-en-v1.5`, 384 dimensions, loaded lazily on first use to keep start-up memory low on small hosts) and upserts them to Pinecone in batches of 100. Chunk IDs are `<filename>_chunk_<n>`, so uploading the same file again overwrites its old vectors. The chunk text, file name, page number and chunk index are stored as metadata.
+1. `api/upload.py` reads at most 10 MB and checks that the file is a PDF by its content, not its name.
+2. `services/ingestion.py` takes the text out page by page, mends broken words, and cuts it into passages of up to 800 characters, at the end of a sentence where it can. Each passage remembers its page and repeats the last words of the one before.
+3. `services/vector.py` turns the passages into vectors and stores them in the visitor's own Pinecone namespace.
 
-## Query (`POST /api/query/`)
+The namespace name is the time it was made and 128 random bits, for example `1798329600-5f0c…`. It is the only key to the file, so it is never logged. The time in the name lets the server delete old uploads without keeping a list of them. Pinecone's free plan holds 100 namespaces, so the oldest go first if there are ever too many.
 
-1. The question is embedded with the same model and Pinecone returns the nearest chunks (5, or 20 when `rerank` is requested).
-2. The top 5 passages are returned with their text, metadata and similarity score.
+## Question, `POST /api/query`
 
-## Not yet connected
+1. The question becomes a vector, and the 20 nearest passages come back.
+2. `services/search.py` reads each passage next to the question with a cross-encoder (`ms-marco-MiniLM-L-4-v2`, 8-bit, on the server's own processor) and keeps the best five.
+3. `services/llm.py` asks `gpt-oss-20b` on Groq for a fixed shape: whether the answer was found, the answer, and the numbers of the passages it rests on. The numbers are checked. No valid number means no answer.
 
-- `services/rerank.py`: re-scores candidates with the `cross-encoder/ms-marco-MiniLM-L-6-v2` model through the Hugging Face inference API and keeps the vector-search order if that call fails.
-- `services/llm.py`: builds a grounded prompt from the retrieved passages and tries Groq, OpenAI, Hugging Face or a local fallback in turn.
+The reply is `answered`, `not_found`, or `unavailable` when no answer could be written. The passages are sent in all three cases.
 
-Both services are created at start-up but the query route does not call them yet.
+## Choices
 
-## Configuration and logging
+| Choice | Why |
+|---|---|
+| 800-character passages | Tried 500 and 800 on the 45 answerable questions. After re-sorting, 800 had the right page in the top five for 44, and 500 for 42. |
+| The small cross-encoder | It scored the same as the full one in about a third of the processor time. The free server has a tenth of a processor. |
+| Pinecone makes the vectors | Doing it on the free server would take minutes for a long PDF. Without a Pinecone key, `bge-small-en-v1.5` does it locally. |
+| Text from the PDF is treated as data | The model is told to ignore instructions inside passages, it has no tools to misuse, and the page shows its answer as plain text. |
 
-Settings come from `backend/.env` (see `backend/.env.example`). CORS origins are read from `ALLOWED_ORIGINS`. All modules log through the standard `logging` setup in `app/logging_config.py`.
+## Known limits
 
-## Frontend
-
-React + TypeScript + Vite + Tailwind. `src/lib/api.ts` talks to the two endpoints; `App.tsx` renders `FileUpload` and `SearchDashboard`, which shows each result with a typing animation.
+- The 60 questions helped choose the settings above, so the score is a little kinder than on questions nobody has tried.
+- Anyone can use the free daily limit up. When that happens, the passages are still shown.
+- Pages without text are skipped. A PDF with no text at all is refused.

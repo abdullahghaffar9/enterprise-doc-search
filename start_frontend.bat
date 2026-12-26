@@ -1,3 +1,3 @@
 @echo off
-cd /d "D:\Projects\AI DOCUMENT Q&A SYSTEM (RAG)\frontend"
+cd /d "%~dp0frontend"
 npm run dev

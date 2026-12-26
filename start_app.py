@@ -80,9 +80,9 @@ def main() -> None:
     frontend_proc = subprocess.Popen(
         ["node", os.path.join("node_modules", "vite", "bin", "vite.js"), f"--port", str(frontend_port)],
         cwd=str(FRONTEND_DIR),
-        env=env,
+        env={**env, "VITE_API_URL": f"http://localhost:{backend_port}"},
     )
-    print(f'🚀 SYSTEM LAUNCHED: Go to http://localhost:{frontend_port}')
+    print(f'Open http://localhost:{frontend_port}')
     print('Press Ctrl+C to stop both servers.')
     while True:
         backend_ret = backend_proc.poll() if backend_proc else 0

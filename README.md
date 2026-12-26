@@ -1,131 +1,62 @@
-# Enterprise Document Search
+# DocSearch
 
-Semantic search over your own PDF documents. Upload a PDF, ask a question in plain language, and get back the most relevant passages with the page they came from and a similarity score.
+Ask a PDF a question. The answer comes with the pages it was found on, and when the document doesn't hold the answer, it says so.
 
-The backend also contains the generation half of a RAG pipeline (an LLM answer service and a cross-encoder reranker). They are implemented but **not yet connected to the query endpoint**, so today the app returns retrieved passages rather than generated answers. See [Current status](#current-status).
+**[Try it](https://enterprise-docsearch-abdullah.vercel.app)** with the sample document, or with a PDF of your own. The free server sleeps between visits, so the first answer can take a minute.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[PDF upload] --> B[Text extraction<br/>pypdf]
-    B --> C[Cleaning and chunking<br/>500 chars, 50 overlap]
-    C --> D[Embeddings<br/>FastEmbed bge-small-en-v1.5]
-    D --> E[(Pinecone index)]
-    Q[Question] --> F[Query embedding]
-    F --> E
-    E --> G[Top 5 passages<br/>text, page, score]
-    G -. not wired yet .-> H[Reranker and LLM answer]
+    A[PDF] --> B[Passages<br/>with page numbers]
+    B --> C[(Pinecone<br/>one namespace per visitor)]
+    Q[Question] --> D[20 nearest passages]
+    C --> D
+    D --> E[Re-sorted by a cross-encoder<br/>best 5 kept]
+    E --> F[Answer written<br/>from those 5 only]
+    F --> G[Answer, pages, passages]
 ```
 
-**Ingestion** (`POST /api/upload`)
+- **Every upload is private.** The server hands each visitor a random key, and only that key opens their files. Uploads stop being searchable after a day and are then deleted.
+- **The search has two steps.** A fast search by meaning brings back 20 passages. A small model then reads each one next to the question and keeps the best five.
+- **The answer has to point at its passages.** The model may only use the five passages, and returns which ones it used. An answer that points at nothing is thrown away.
+- **It still works when the free limit runs out.** The passages and pages are shown without a written answer.
 
-1. The PDF is read page by page with `pypdf`. Hyphenated line breaks are joined and whitespace is collapsed. Pages with no extractable text (scanned images) are skipped, and a document with no text at all is rejected.
-2. Each page is split into chunks of at most 500 characters with a 50-character overlap. The splitter tries paragraph, line, sentence and word boundaries before falling back to a hard split.
-3. Chunks are embedded locally with FastEmbed (`BAAI/bge-small-en-v1.5`, 384 dimensions) and upserted to Pinecone in batches of 100, with the text, file name, page number and chunk index stored as metadata.
+The details, and why it is built this way, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Query** (`POST /api/query`)
+## Does it work?
 
-The question is embedded with the same model, Pinecone returns the nearest chunks, and the top 5 are returned with their text, metadata and score.
+<!-- score -->
 
-More detail is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+## Run it
 
-## Design decisions
-
-- **Local embeddings.** FastEmbed runs the embedding model in-process (ONNX Runtime), so indexing and search need no paid embedding API.
-- **Lazy model loading.** The embedding model loads on first use instead of at start-up, which keeps memory low enough for small free-tier hosts (512 MB).
-- **Deterministic chunk IDs.** IDs have the form `<filename>_chunk_<n>`, so re-uploading the same file overwrites its old vectors instead of duplicating them.
-- **Overlapping chunks.** The 50-character overlap keeps sentences that cross a chunk boundary retrievable from either side.
-
-## Current status
-
-| Component | Status |
-|---|---|
-| PDF ingestion, chunking, embeddings, Pinecone storage | Working |
-| Semantic search with page numbers and scores | Working |
-| Cross-encoder reranking (`services/rerank.py`) | Implemented, not called by the query route |
-| LLM answer generation with provider fallback: Groq, OpenAI, Hugging Face, local (`services/llm.py`) | Implemented, not called by the query route |
-| Scanned PDFs (OCR) | Not supported |
-| Retrieval quality evaluation | Not done yet |
-
-**Next steps:** connect the reranker and LLM service to the query route, and build a small question set with known answer pages to measure retrieval quality (for example recall@5).
-
-## Technology
-
-| Layer | Tools |
-|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Python, FastAPI, Pydantic, pypdf |
-| Retrieval | FastEmbed, Pinecone |
-| Generation (not yet wired) | Groq, OpenAI, Hugging Face Inference API |
-
-## Repository structure
-
-```text
-backend/
-  app/
-    api/            upload.py and query.py (HTTP routes)
-    services/       ingestion, vector store, reranker, LLM service
-    config.py       settings from environment variables
-  scripts/          Pinecone index creation
-  tests/            smoke test
-frontend/
-  src/              React components and API client
-docs/
-  ARCHITECTURE.md   pipeline details
-start_app.py        starts backend and frontend together
-```
-
-## Running locally
-
-Requirements: Python 3.10 or newer, Node.js 18 or newer, a Pinecone account and API key.
-
-**Backend**
+You need Python 3.10 or newer and Node 20 or newer. It starts with no accounts and no keys: passages stay in memory and are shown without a written answer.
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env             # then fill in your keys
-python scripts/create_pinecone_index.py
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --port 8000
 ```
-
-API documentation is served at `http://localhost:8000/docs`.
-
-**Frontend** (in a second terminal)
 
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                      # http://localhost:5173
 ```
 
-Open `http://localhost:5173`.
+For written answers and lasting storage, copy `backend/.env.example` to `backend/.env` and add a free [Groq](https://console.groq.com) key and a free [Pinecone](https://app.pinecone.io) key. `python -m scripts.create_pinecone_index` makes the index.
 
-## Configuration
-
-Set these in `backend/.env` (see `backend/.env.example`):
-
-```env
-PINECONE_API_KEY=your_pinecone_key
-PINECONE_INDEX_NAME=your_index_name
-PINECONE_REGION=us-east-1
-ALLOWED_ORIGINS=http://localhost:5173
-
-# Used by the LLM and reranker services
-GROQ_API_KEY=your_groq_key
-HUGGINGFACE_API_KEY=your_hf_key
-```
-
-Never commit `.env` files or API keys.
-
-## Tests
-
-The backend has a smoke test that imports the app and checks the `/health` endpoint. It needs a reachable Pinecone index, because the vector service connects at start-up:
+## Test it
 
 ```bash
-cd backend
-pytest
+cd backend && pip install -r requirements-dev.txt && pytest    # the server, with no accounts
+python eval/score.py http://localhost:8000                     # all 60 questions, against a running server
 ```
+
+## Limits
+
+PDFs up to 10 MB with real text in them. Scans are refused. Questions about a whole document, such as "summarise this", work badly, because only five passages are read.
+
+The documents in `eval/documents` and `backend/sample.pdf` are public domain publications of the US National Institute of Standards and Technology.

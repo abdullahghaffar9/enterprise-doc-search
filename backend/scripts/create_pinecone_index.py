@@ -1,34 +1,12 @@
-"""
-Create Pinecone index if missing. Uses logging (no emojis) for Windows compat.
-"""
-import logging
-import os
+"""Makes the Pinecone index if it isn't there yet. Run it from the backend folder: python -m scripts.create_pinecone_index"""
+from pinecone import Pinecone, ServerlessSpec
 
-from dotenv import load_dotenv
-from pinecone import Pinecone
+from app.config import get_settings
 
-load_dotenv()
-logging.basicConfig(level=logging.INFO, format="%(message)s")
-logger = logging.getLogger(__name__)
-
-api_key = os.getenv("PINECONE_API_KEY")
-index_name = os.getenv("PINECONE_INDEX_NAME", "developer-quickstart-py")
-
-pc = Pinecone(api_key=api_key)
-
-if not pc.list_indexes() or index_name not in pc.list_indexes():
-    logger.info("Creating Pinecone index: %s", index_name)
-    pc.create_index(
-        name=index_name,
-        dimension=384,
-        metric="cosine",
-        spec={
-            "serverless": {
-                "cloud": "aws",
-                "region": "us-east-1",
-            },
-        },
-    )
-    logger.info("Index created.")
+s = get_settings()
+pinecone = Pinecone(api_key=s.pinecone_api_key)
+if s.pinecone_index_name in [i.name for i in pinecone.list_indexes()]:
+    print("Already there.")
 else:
-    logger.info("Index '%s' already exists.", index_name)
+    pinecone.create_index(name=s.pinecone_index_name, dimension=384, metric="cosine", spec=ServerlessSpec(cloud="aws", region="us-east-1"))
+    print("Made.")

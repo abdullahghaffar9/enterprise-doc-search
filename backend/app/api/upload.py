@@ -1,56 +1,39 @@
-"""
-Upload PDF documents: validate, ingest, upsert to vector store.
-Business logic lives in services; routes handle HTTP only.
-Supports single file uploads with progress tracking.
-"""
-from __future__ import annotations
-
+"""Takes a PDF, and puts its passages where only this visitor can search them."""
 import logging
+from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
+from app.config import get_settings
 from app.schemas import UploadResponse
-from app.services.ingestion import process_pdf
-from app.services.vector import VectorService
+from app.services.ingestion import read_pdf
+from app.services.vector import add_file, is_live, new_session, tidy
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter()
-vector_service = VectorService()
 
 
-@router.post("", response_model=UploadResponse, status_code=200)
-async def upload_document(file: UploadFile = File(...)) -> UploadResponse:
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
-
+@router.post("", response_model=UploadResponse)
+def upload(file: UploadFile = File(...), session: Optional[str] = Form(None)) -> UploadResponse:
+    s = get_settings()
+    content = file.file.read(s.max_file_mb * 1024 * 1024 + 1)
+    if len(content) > s.max_file_mb * 1024 * 1024:
+        raise HTTPException(413, f"That file is over {s.max_file_mb} MB. Try a smaller one.")
+    if not content.startswith(b"%PDF-"):
+        raise HTTPException(400, "That isn't a PDF.")
     try:
-        content = await file.read()
-    except Exception as e:
-        logger.exception("Failed to read uploaded file %s", file.filename)
-        raise HTTPException(status_code=400, detail="Failed to read file.") from e
-
-    try:
-        chunks = process_pdf(content, file.filename)
+        pages, passages = read_pdf(content)
     except ValueError as e:
-        logger.warning("Ingestion validation failed for %s: %s", file.filename, e)
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        logger.exception("PDF processing failed for %s", file.filename)
-        # 422 signals the file was received but could not be parsed/processed
-        raise HTTPException(status_code=422, detail="PDF processing failed.") from e
+        raise HTTPException(422, str(e)) from e
+    if len(passages) > s.max_passages:
+        raise HTTPException(413, "That document is too long for this free server. Try one under about 200 pages.")
 
-    if not chunks:
-        raise HTTPException(
-            status_code=400,
-            detail="The PDF appears to be empty or image-only. Use a text-based PDF.",
-        )
-
+    name = (file.filename or "document.pdf")[:120]
+    session = session if session and is_live(session) else new_session()
     try:
-        await vector_service.upsert_chunks(chunks)
+        tidy()
+        add_file(session, name, content, passages)
     except Exception as e:
-        logger.exception("Vector upsert failed for %s", file.filename)
-        raise HTTPException(status_code=503, detail="Document indexing failed. Try again later.") from e
-
-    logger.info("Uploaded %s: %d chunks", file.filename, len(chunks))
-    return {"status": "success", "filename": file.filename, "chunks": len(chunks)}
+        logger.exception("Storing passages failed")
+        raise HTTPException(503, "The document couldn't be stored. Try again in a minute.") from e
+    return UploadResponse(session=session, filename=name, pages=pages, passages=len(passages))

@@ -1,28 +1,12 @@
-module.exports = {
-  content: [
-    './src/**/*.{js,ts,jsx,tsx}'
-  ],
-  theme: {
-    extend: {},
-  },
-  plugins: [],
+const v = (name) => `var(--${name})`;
+
+export default {
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: 'class',
   theme: {
     extend: {
-      colors: {
-        brand: {
-          50: '#f5f3ff',
-          100: '#ede9fe',
-          200: '#ddd6fe',
-          300: '#c4b5fd',
-          400: '#a78bfa',
-          500: '#8b5cf6', // Indigo-500
-          600: '#7c3aed',
-          700: '#6d28d9',
-          800: '#5b21b6',
-          900: '#4c1d95',
-        },
-      },
+      colors: { desk: v('desk'), sheet: v('sheet'), ink: v('ink'), mute: v('mute'), line: v('line'), deep: v('deep'), onDeep: v('on-deep'), marker: '#ffe14d', onMarker: '#17211c', wrong: v('wrong') },
+      fontFamily: { sans: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'], page: ['Literata', 'Georgia', 'serif'] },
     },
   },
 };
