@@ -3,7 +3,7 @@
     python eval/score.py http://localhost:8000
 
 Needs httpx. Answers are saved to eval/answers.json as they arrive, so it can be stopped and carried on, for example the next day
-when the free limit is used up. Whether an answer is right is for a person to say: read each one and set "right" to true or false."""
+when the free limit is used up. Whether an answer is right has to be read: set "right" to true or false on each one."""
 import json
 import sys
 import time
@@ -33,7 +33,7 @@ def summary(rows: list[dict]) -> str:
     ]
     marked = [r for r in answered if r.get("right") is not None]
     if marked:
-        lines.append(f"Answer right, read by a person: {sum(r['right'] for r in marked)} of {len(real)} ({len(answered) - len(marked)} not read yet)")
+        lines.append(f"Answer right, by the marks in the file: {sum(r['right'] for r in marked)} of {len(real)} ({len(answered) - len(marked)} not marked yet)")
     if len(done) < len(rows):
         lines.append(f"No answer could be written for {len(rows) - len(done)} questions. Run this again to fill them in.")
     return "\n".join(lines)

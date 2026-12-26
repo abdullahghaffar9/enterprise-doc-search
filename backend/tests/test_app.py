@@ -1,5 +1,4 @@
 """Everything here runs without an account or a network, apart from fetching the two small models once."""
-import json
 import time
 from types import SimpleNamespace
 
@@ -73,7 +72,7 @@ def test_clean_mends_what_pdfs_break():
 def test_the_page_comes_back_with_the_answer(monkeypatch):
     up = send(pdf("The office cat is called Biscuit.", "Lunch is served at noon.", "The door code changes on Mondays."))
     assert up.status_code == 200 and up.json()["pages"] == 3
-    says(monkeypatch, json.dumps({"found": True, "answer": "At noon.", "passages": [1, 99]}))
+    says(monkeypatch, "At noon【1】.\nPASSAGES: 1, 99")
     got = ask("When is lunch served?", up.json()["session"]).json()
     assert got["status"] == "answered" and got["answer"] == "At noon."
     assert (got["sources"][0]["page"], got["sources"][0]["cited"]) == (2, True) and sum(s["cited"] for s in got["sources"]) == 1
@@ -122,9 +121,9 @@ def test_bad_files_are_refused_with_a_reason(content, code):
 
 
 @pytest.mark.parametrize("reply, status", [
-    (json.dumps({"found": False, "answer": "", "passages": []}), "not_found"),
-    (json.dumps({"found": True, "answer": "Paris.", "passages": []}), "not_found"),  # Nothing to point at, so not to be believed.
-    ('{"found": tr', "unavailable"),
+    ("NOT FOUND", "not_found"),
+    ("Paris.\nPASSAGES: none", "not_found"),  # Nothing to point at, so not to be believed.
+    ("The capital of France is", "unavailable"),
     (GroqError("the daily limit is used up"), "unavailable"),
 ])
 def test_when_there_is_no_answer_the_passages_still_show(monkeypatch, reply, status):

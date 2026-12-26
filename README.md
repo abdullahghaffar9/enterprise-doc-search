@@ -26,7 +26,18 @@ The details, and why it is built this way, are in [docs/ARCHITECTURE.md](docs/AR
 
 ## Does it work?
 
-<!-- score -->
+60 questions about three public documents, 144 pages in all. The documents answer 45 of them. The other 15 sound as if they should be in there and aren't.
+
+| | |
+|---|---|
+| Right page among the five passages | 44 of 45 |
+| Right answer | 40 of 45 |
+| Points at the right page | 42 of 45 |
+| Says it doesn't know when the documents don't | 14 of 15 |
+
+An answer counts as wrong if it leaves something out or isn't taken from the pages, even when it is true. The one it should have refused: asked for a deadline that doesn't exist, it gave the document's publication date.
+
+Measured on 27 December 2026 on one computer, with `bge-small-en-v1.5` making the vectors and `gpt-oss-20b` writing the answers. The questions were written for this project and also used to choose its settings. Every question, answer and mark is in [eval](eval).
 
 ## Run it
 

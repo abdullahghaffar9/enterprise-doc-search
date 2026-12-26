@@ -12,7 +12,7 @@ The namespace name is the time it was made and 128 random bits, for example `179
 
 1. The question becomes a vector, and the 20 nearest passages come back.
 2. `services/search.py` reads each passage next to the question with a cross-encoder (`ms-marco-MiniLM-L-4-v2`, 8-bit, on the server's own processor) and keeps the best five.
-3. `services/llm.py` asks `gpt-oss-20b` on Groq for a fixed shape: whether the answer was found, the answer, and the numbers of the passages it rests on. The numbers are checked. No valid number means no answer.
+3. `services/llm.py` asks `gpt-oss-20b` on Groq for a short answer that ends with the numbers of the passages it rests on, or for the words NOT FOUND. The numbers are checked. No valid number means no answer.
 
 The reply is `answered`, `not_found`, or `unavailable` when no answer could be written. The passages are sent in all three cases.
 
